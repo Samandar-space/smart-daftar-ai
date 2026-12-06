@@ -1,0 +1,249 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Plan {
+  STARTER
+  STANDARD
+  PREMIUM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  SUSPENDED
+  CANCELLED
+}
+
+enum BillingPeriod {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum SubscriptionRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ClickSubscriptionPaymentStatus {
+  PREPARED
+  COMPLETED
+  CANCELLED
+}
+
+enum DebtStatus {
+  OPEN
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  OTHER
+}
+
+enum NotificationType {
+  UPCOMING
+  OVERDUE
+  PAYMENT
+  SYSTEM
+}
+
+model User {
+  id           String        @id @default(cuid())
+  name         String
+  phone        String        @unique
+  email        String?
+  passwordHash String
+  role         Role          @default(USER)
+  suspended    Boolean       @default(false)
+  shop         Shop?
+  aiChatMessages AiChatMessage[]
+  activityLogs ActivityLog[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model Shop {
+  id            String         @id @default(cuid())
+  name          String
+  ownerId       String         @unique
+  owner         User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  customers     Customer[]
+  debts         Debt[]
+  payments      Payment[]
+  notifications Notification[]
+  aiChatMessages AiChatMessage[]
+  subscriptions Subscription[]
+  subscriptionRequests SubscriptionRequest[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Subscription {
+  id        String             @id @default(cuid())
+  shopId    String
+  shop      Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  plan      Plan               @default(STARTER)
+  status    SubscriptionStatus @default(ACTIVE)
+  startsAt  DateTime           @default(now())
+  endsAt    DateTime?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  @@index([shopId, status])
+}
+
+model SubscriptionRequest {
+  id         String                   @id @default(cuid())
+  shopId     String
+  shop       Shop                     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  plan       Plan
+  period     BillingPeriod
+  amount     Decimal                  @db.Decimal(18, 2)
+  status     SubscriptionRequestStatus @default(PENDING)
+  clickInvoiceId String?              @unique
+  clickPayments ClickSubscriptionPayment[]
+  reviewedAt DateTime?
+  createdAt  DateTime                 @default(now())
+  updatedAt  DateTime                 @updatedAt
+  @@index([shopId, status])
+}
+
+model ClickSubscriptionPayment {
+  id             Int                           @id @default(autoincrement())
+  requestId      String
+  request        SubscriptionRequest           @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  clickTransId   String                        @unique
+  clickPaydocId  String
+  amount         Decimal                       @db.Decimal(18, 2)
+  status         ClickSubscriptionPaymentStatus @default(PREPARED)
+  createdAt      DateTime                      @default(now())
+  completedAt    DateTime?
+  @@index([requestId, status])
+}
+
+model Customer {
+  id        String    @id @default(cuid())
+  shopId    String
+  shop      Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String
+  address   String?
+  notes     String?
+  debts     Debt[]
+  payments  Payment[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  @@index([shopId])
+  @@index([shopId, name])
+}
+
+model Debt {
+  id          String        @id @default(cuid())
+  shopId      String
+  shop        Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customerId  String
+  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  amount      Decimal       @db.Decimal(18, 2)
+  paidAmount  Decimal       @default(0) @db.Decimal(18, 2)
+  description String
+  debtDate    DateTime
+  dueDate     DateTime?
+  notes       String?
+  status      DebtStatus    @default(OPEN)
+  payments    Payment[]
+  transactions Transaction[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  @@index([shopId])
+  @@index([customerId])
+  @@index([dueDate, status])
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  shopId      String
+  shop        Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customerId  String
+  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  debtId      String
+  debt        Debt          @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  amount      Decimal       @db.Decimal(18, 2)
+  method      PaymentMethod @default(CASH)
+  note        String?
+  transaction Transaction?
+  createdAt   DateTime      @default(now())
+  @@index([shopId, createdAt])
+}
+
+model Transaction {
+  id           String   @id @default(cuid())
+  debtId       String
+  debt         Debt     @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  paymentId    String?  @unique
+  payment      Payment? @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  type         String
+  amount       Decimal  @db.Decimal(18, 2)
+  balanceAfter Decimal  @db.Decimal(18, 2)
+  description  String?
+  createdAt    DateTime @default(now())
+  @@index([debtId, createdAt])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  shopId    String
+  shop      Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  message   String
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  @@index([shopId, read])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+}
+
+model AiChatMessage {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  role      String
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+  @@index([userId, id])
+  @@index([shopId, id])
+}
+
+model PasswordReset {
+  id        String   @id @default(cuid())
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  @@index([userId, expiresAt])
+}

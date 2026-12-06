@@ -1,0 +1,15 @@
+{
+  "name": "smart-daftar-ai",
+  "private": true,
+  "workspaces": ["frontend", "backend"],
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c magenta,cyan \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "build": "npm run build -w backend && npm run build -w frontend",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio"
+  },
+  "devDependencies": { "concurrently": "^9.1.2", "prisma": "^6.19.0" },
+  "prisma": { "seed": "tsx prisma/seed.ts" }
+}
